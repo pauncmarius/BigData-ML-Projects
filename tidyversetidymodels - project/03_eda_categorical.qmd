@@ -1,0 +1,167 @@
+---
+title: "Categorical Exploratory Data Analysis"
+author: "Paun Marius"
+format: html
+editor: visual
+execute:
+  warning: false
+  message: false
+---
+
+## 1. Setup
+
+```{r}
+#| label: setup-03
+library(tidyverse)
+
+bank_data <- read_delim("data/bank_marketing.csv", delim = ";", show_col_types = FALSE)
+
+make_freq_table <- function(data, var, levels = NULL) {
+  x <- data[[var]]
+  if (!is.null(levels)) {
+    x <- factor(x, levels = levels)
+  }
+
+  tibble(category = x) %>%
+    count(category, name = "n", .drop = FALSE) %>%
+    filter(!is.na(category)) %>%
+    mutate(
+      pct = 100 * n / sum(n),
+      label = paste0(scales::comma(n), " (", round(pct, 1), "%)")
+    )
+}
+
+plot_sorted_bar <- function(data, var, title) {
+  freq_tbl <- make_freq_table(data, var) %>%
+    arrange(desc(n)) %>%
+    mutate(category = forcats::fct_reorder(as.factor(category), n))
+
+  ggplot(freq_tbl, aes(x = category, y = n)) +
+    geom_col(fill = "steelblue") +
+    geom_text(aes(label = label), hjust = -0.1, size = 3.3) +
+    coord_flip(clip = "off") +
+    scale_y_continuous(labels = scales::comma, expand = expansion(mult = c(0, 0.15))) +
+    labs(x = NULL, y = "Count", title = title) +
+    theme_minimal()
+}
+
+plot_ordered_bar <- function(data, var, title, levels) {
+  freq_tbl <- make_freq_table(data, var, levels = levels)
+
+  ggplot(freq_tbl, aes(x = category, y = n)) +
+    geom_col(fill = "steelblue") +
+    geom_text(aes(label = label), vjust = -0.25, size = 3.3) +
+    scale_y_continuous(labels = scales::comma, expand = expansion(mult = c(0, 0.15))) +
+    labs(x = NULL, y = "Count", title = title) +
+    theme_minimal()
+}
+
+job_tbl <- make_freq_table(bank_data, "job") %>% arrange(desc(n))
+education_tbl <- make_freq_table(bank_data, "education") %>% arrange(desc(n))
+marital_tbl <- make_freq_table(bank_data, "marital") %>% arrange(desc(n))
+contact_tbl <- make_freq_table(bank_data, "contact") %>% arrange(desc(n))
+poutcome_tbl <- make_freq_table(bank_data, "poutcome") %>% arrange(desc(n))
+month_tbl <- make_freq_table(bank_data, "month", levels = c("mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"))
+day_tbl <- make_freq_table(bank_data, "day_of_week", levels = c("mon", "tue", "wed", "thu", "fri"))
+default_tbl <- make_freq_table(bank_data, "default") %>% arrange(desc(n))
+housing_tbl <- make_freq_table(bank_data, "housing") %>% arrange(desc(n))
+loan_tbl <- make_freq_table(bank_data, "loan") %>% arrange(desc(n))
+```
+
+## 2. Core categorical features
+
+```{r}
+#| label: plot-job
+#| fig-width: 9
+#| fig-height: 5
+plot_sorted_bar(bank_data, "job", "Job distribution")
+```
+
+```{r}
+#| label: plot-education
+#| fig-width: 9
+#| fig-height: 5
+plot_sorted_bar(bank_data, "education", "Education distribution")
+```
+
+```{r}
+#| label: plot-marital
+#| fig-width: 8
+#| fig-height: 4.5
+plot_sorted_bar(bank_data, "marital", "Marital status distribution")
+```
+
+```{r}
+#| label: plot-contact
+#| fig-width: 8
+#| fig-height: 4
+plot_sorted_bar(bank_data, "contact", "Contact type distribution")
+```
+
+```{r}
+#| label: plot-poutcome
+#| fig-width: 8
+#| fig-height: 4.5
+plot_sorted_bar(bank_data, "poutcome", "Previous campaign outcome distribution")
+```
+
+Most observations are in `r job_tbl %>% slice(1) %>% pull(category)`, `r education_tbl %>% slice(1) %>% pull(category)`, and `r marital_tbl %>% slice(1) %>% pull(category)`. For contact type, `r contact_tbl %>% slice(1) %>% pull(category)` is dominant, while for previous campaign outcome almost all records fall into `r poutcome_tbl %>% slice(1) %>% pull(category)`.
+
+## 3. Campaign timing
+
+```{r}
+#| label: plot-month
+#| fig-width: 9
+#| fig-height: 4.8
+plot_ordered_bar(
+  bank_data,
+  "month",
+  "Campaign contacts by month",
+  levels = c("mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+)
+```
+
+```{r}
+#| label: plot-day
+#| fig-width: 8
+#| fig-height: 4.8
+plot_ordered_bar(
+  bank_data,
+  "day_of_week",
+  "Campaign contacts by day of week",
+  levels = c("mon", "tue", "wed", "thu", "fri")
+)
+```
+
+The campaign is concentrated mainly in `r month_tbl %>% arrange(desc(n)) %>% slice(1) %>% pull(category)`, followed by June, July and August. By weekday, the distribution is fairly even, with a small peak on `r day_tbl %>% arrange(desc(n)) %>% slice(1) %>% pull(category)` and the lowest volume on `r day_tbl %>% arrange(n) %>% slice(1) %>% pull(category)`.
+
+## 4. Financial-status categorical features
+
+```{r}
+#| label: plot-default
+#| fig-width: 8
+#| fig-height: 4.5
+plot_sorted_bar(bank_data, "default", "Credit default distribution")
+```
+
+```{r}
+#| label: plot-housing
+#| fig-width: 8
+#| fig-height: 4.5
+plot_sorted_bar(bank_data, "housing", "Housing loan distribution")
+```
+
+```{r}
+#| label: plot-loan
+#| fig-width: 8
+#| fig-height: 4.5
+plot_sorted_bar(bank_data, "loan", "Personal loan distribution")
+```
+
+The `unknown` category is most visible in `default`, while in `housing` and `loan` it appears much less often. For modelling, these values should be kept in mind because they may reflect missing or unavailable information rather than a true category.
+
+## 5. Summary
+
+Overall, the dominant categories are `r job_tbl %>% slice(1) %>% pull(category)` for job, `r education_tbl %>% slice(1) %>% pull(category)` for education, `r marital_tbl %>% slice(1) %>% pull(category)` for marital status, `r contact_tbl %>% slice(1) %>% pull(category)` for contact type, and `r poutcome_tbl %>% slice(1) %>% pull(category)` for previous campaign outcome.
+
+The `unknown` label is most prevalent in `default`, followed by education, and is relatively rare in job and marital status. This should be considered during preprocessing.

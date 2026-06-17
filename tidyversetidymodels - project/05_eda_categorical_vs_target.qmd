@@ -1,0 +1,233 @@
+---
+title: "Categorical Features vs Target"
+author: "Paun Marius"
+format: html
+editor: visual
+execute:
+  warning: false
+  message: false
+---
+
+## 1. Setup
+
+```{r}
+#| label: setup-05
+library(tidyverse)
+
+bank_data <- read_delim("data/bank_marketing.csv", delim = ";", show_col_types = FALSE)
+
+make_prop_table <- function(data, var, levels = NULL) {
+  plot_data <- data %>%
+    transmute(
+      category = .data[[var]],
+      y = y
+    )
+
+  if (!is.null(levels)) {
+    plot_data <- plot_data %>%
+      mutate(category = factor(category, levels = levels))
+  }
+
+  rates <- plot_data %>%
+    group_by(category) %>%
+    summarise(
+      total_n = n(),
+      yes_rate = mean(y == "yes"),
+      .groups = "drop"
+    )
+
+  plot_data %>%
+    count(category, y, name = "n", .drop = FALSE) %>%
+    group_by(category) %>%
+    mutate(prop = n / sum(n)) %>%
+    ungroup() %>%
+    left_join(rates, by = "category") %>%
+    mutate(category = forcats::fct_reorder(as.factor(category), yes_rate, .desc = TRUE))
+}
+
+plot_target_bar <- function(data, var, title, levels = NULL) {
+  plot_data <- make_prop_table(data, var, levels)
+
+  ggplot(plot_data, aes(x = category, y = prop, fill = y)) +
+    geom_col() +
+    coord_flip() +
+    scale_y_continuous(labels = scales::percent, expand = expansion(mult = c(0, 0.02))) +
+    scale_fill_manual(values = c("no" = "grey70", "yes" = "steelblue")) +
+    labs(x = NULL, y = "Proportion within category", title = title, fill = "Subscription") +
+    theme_minimal()
+}
+
+make_rate_table <- function(data, var, levels = NULL) {
+  tbl <- data %>%
+    transmute(category = .data[[var]], y = y)
+
+  if (!is.null(levels)) {
+    tbl <- tbl %>% mutate(category = factor(category, levels = levels))
+  }
+
+  tbl %>%
+    group_by(category) %>%
+    summarise(
+      n = n(),
+      yes_rate = mean(y == "yes"),
+      .groups = "drop"
+    ) %>%
+    arrange(desc(yes_rate))
+}
+
+job_rate_tbl <- make_rate_table(bank_data, "job")
+education_rate_tbl <- make_rate_table(bank_data, "education")
+education_large_tbl <- education_rate_tbl %>% filter(n >= 100)
+marital_rate_tbl <- make_rate_table(bank_data, "marital")
+marital_large_tbl <- marital_rate_tbl %>% filter(n >= 100)
+contact_rate_tbl <- make_rate_table(bank_data, "contact")
+poutcome_rate_tbl <- make_rate_table(bank_data, "poutcome")
+month_rate_tbl <- make_rate_table(bank_data, "month")
+day_rate_tbl <- make_rate_table(bank_data, "day_of_week")
+
+month_contact_tbl <- bank_data %>%
+  group_by(month, contact) %>%
+  summarise(
+    n = n(),
+    yes_rate = mean(y == "yes") * 100,
+    .groups = "drop"
+  ) %>%
+  mutate(month = factor(month, levels = c("mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")))
+
+job_levels <- job_rate_tbl %>% pull(category)
+education_levels <- education_rate_tbl %>% pull(category)
+
+job_education_tbl <- bank_data %>%
+  group_by(job, education) %>%
+  summarise(
+    n = n(),
+    yes_rate = mean(y == "yes") * 100,
+    .groups = "drop"
+  ) %>%
+  mutate(
+    job = factor(job, levels = job_levels),
+    education = factor(education, levels = education_levels)
+  )
+
+job_education_large_tbl <- job_education_tbl %>% filter(n >= 30)
+```
+
+## 2. Job vs target
+
+```{r}
+#| label: plot-job-target
+#| fig-width: 9
+#| fig-height: 5.2
+plot_target_bar(bank_data, "job", "Subscription rate by job")
+```
+
+Students and retired clients have the highest subscription rates, while blue-collar clients are at the bottom. This shows that occupation is linked to noticeable differences in campaign response.
+
+## 3. Education vs target
+
+```{r}
+#| label: plot-education-target
+#| fig-width: 9
+#| fig-height: 5.2
+plot_target_bar(bank_data, "education", "Subscription rate by education")
+```
+
+The education pattern is mixed. The `illiterate` group is at the top, but it is based on very few cases, so it should be interpreted cautiously. Among the larger groups, university degree and unknown perform better than basic education levels.
+
+## 4. Marital status vs target
+
+```{r}
+#| label: plot-marital-target
+#| fig-width: 8
+#| fig-height: 4.5
+plot_target_bar(bank_data, "marital", "Subscription rate by marital status")
+```
+
+Single clients subscribe more often than married or divorced clients. The `unknown` group has the highest rate, but it is very small, so the main comparison is between the three large groups.
+
+## 5. Contact type vs target
+
+```{r}
+#| label: plot-contact-target
+#| fig-width: 8
+#| fig-height: 4.2
+plot_target_bar(bank_data, "contact", "Subscription rate by contact type")
+```
+
+`cellular` clearly outperforms `telephone`, with a much larger share of `yes` outcomes. This suggests that contact channel is an important driver of campaign success.
+
+## 6. Previous campaign outcome vs target
+
+```{r}
+#| label: plot-poutcome-target
+#| fig-width: 8
+#| fig-height: 4.5
+plot_target_bar(bank_data, "poutcome", "Subscription rate by previous campaign outcome")
+```
+
+This is the strongest categorical signal in the dataset. Clients with `poutcome = success` have a subscription rate of **`r scales::percent((poutcome_rate_tbl %>% filter(category == "success") %>% pull(yes_rate)), accuracy = 0.1)`**, far above `failure` and `nonexistent`. This confirms that a successful previous campaign is strongly associated with a positive outcome in the current one.
+
+## 7. Month vs target
+
+```{r}
+#| label: plot-month-target
+#| fig-width: 9
+#| fig-height: 5.2
+plot_target_bar(bank_data, "month", "Subscription rate by month")
+```
+
+March, December, September and October have the highest subscription rates, but they also have smaller sample sizes than the main campaign months. May has the largest campaign volume and the lowest conversion rate, which may reflect campaign saturation or weaker timing.
+
+## 8. Day of week vs target
+
+```{r}
+#| label: plot-day-target
+#| fig-width: 8
+#| fig-height: 4.6
+plot_target_bar(bank_data, "day_of_week", "Subscription rate by day of week")
+```
+
+Differences across weekdays are modest. Thursday is the strongest day, but the gap versus the other weekdays is not large, so weekday seems much weaker than variables such as contact type or previous outcome.
+
+## 9. Month × contact heatmap
+
+```{r}
+#| label: plot-month-contact-heatmap
+#| fig-width: 8
+#| fig-height: 5.2
+ggplot(month_contact_tbl, aes(x = contact, y = month, fill = yes_rate)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = paste0(round(yes_rate, 1), "%")), size = 3.2) +
+  scale_fill_gradient(low = "#deebf7", high = "#08519c") +
+  labs(
+    x = NULL,
+    y = NULL,
+    title = "Subscription rate by month and contact type",
+    fill = "Yes rate (%)"
+  ) +
+  theme_minimal()
+```
+
+The heatmap shows that `cellular` tends to outperform `telephone` in most months. It also suggests that timing and channel interact: some months have strong conversion rates overall, but the better-performing channel still matters inside those months.
+
+## 10. Job × education heatmap
+
+```{r}
+#| label: plot-job-education-heatmap
+#| fig-width: 10
+#| fig-height: 6.2
+ggplot(job_education_tbl, aes(x = education, y = job, fill = yes_rate)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = ifelse(n >= 30, paste0(round(yes_rate, 1), "%"), "")), size = 2.8) +
+  scale_fill_gradient(low = "#deebf7", high = "#08519c", na.value = "grey90") +
+  labs(
+    x = NULL,
+    y = NULL,
+    title = "Subscription rate by job and education",
+    fill = "Yes rate (%)"
+  ) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+The job × education combinations are clearly heterogeneous. Higher rates tend to appear in combinations linked to students, retirees, or stronger education profiles, while blue-collar and lower-education combinations are generally weaker. This suggests that socio-demographic effects are not isolated and may interact.

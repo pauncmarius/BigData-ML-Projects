@@ -1,0 +1,319 @@
+---
+title: "Graphical EDA: Numeric Features vs Subscription"
+author: "Eduard Voicu"
+format: html
+editor: visual
+---
+
+## Setup
+
+```{r setup-04, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(patchwork)
+
+# Load the data
+bank <- read_csv2("data/bank_marketing.csv")
+
+# Create derived binary indicator for previous contact
+bank <- bank %>%
+  mutate(was_previously_contacted = if_else(pdays != 999, 1, 0))
+```
+
+## Overview
+
+This document examines how numeric features relate to the subscription outcome. We'll use faceted box plots, overlapping density plots, and scatter plots to understand which features show the most meaningful separation between subscribers and non-subscribers.
+
+## 1. Faceted Box Plots by Subscription Status
+
+Box plots provide a clear view of the distribution differences between the two outcome classes.
+
+```{r boxplots-age-campaign-previous}
+# Age
+p1 <- ggplot(bank, aes(x = y, y = age, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Age by Subscription",
+       x = "Subscribed", y = "Age") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Campaign
+p2 <- ggplot(bank, aes(x = y, y = campaign, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Campaign Contacts by Subscription",
+       x = "Subscribed", y = "Number of Contacts") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Previous
+p3 <- ggplot(bank, aes(x = y, y = previous, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Previous Contacts by Subscription",
+       x = "Subscribed", y = "Number of Previous Contacts") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1 + p2 + p3
+```
+
+```{r boxplots-macro-indicators}
+# Employment variation rate
+p1 <- ggplot(bank, aes(x = y, y = emp.var.rate, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Employment Variation Rate",
+       x = "Subscribed", y = "Emp. Var. Rate") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Consumer price index
+p2 <- ggplot(bank, aes(x = y, y = cons.price.idx, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Consumer Price Index",
+       x = "Subscribed", y = "CPI") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Consumer confidence index
+p3 <- ggplot(bank, aes(x = y, y = cons.conf.idx, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Consumer Confidence Index",
+       x = "Subscribed", y = "Consumer Conf. Index") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Euribor 3m
+p4 <- ggplot(bank, aes(x = y, y = euribor3m, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Euribor 3 Month Rate",
+       x = "Subscribed", y = "Euribor 3m") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Number employed
+p5 <- ggplot(bank, aes(x = y, y = nr.employed, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Number of Employees",
+       x = "Subscribed", y = "Nr. Employed") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+(p1 + p2) / (p3 + p4) / p5
+```
+
+**Interpretation:** The macro-economic indicators show the strongest separation between subscription outcomes. Employment variation rate, Euribor 3m, and number of employees display clear differences in their distributions. Age, campaign, and previous contacts show more overlap between the two groups.
+
+## 2. Overlapping Density Plots
+
+Density plots allow us to see the full distribution shape and overlap between classes.
+
+```{r density-plots}
+# Age
+p1 <- ggplot(bank, aes(x = age, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Age Distribution",
+       x = "Age", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Campaign
+p2 <- ggplot(bank, aes(x = campaign, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Campaign Contacts",
+       x = "Number of Contacts", y = "Density", fill = "Subscribed") +
+  theme_minimal() +
+  xlim(0, 10)
+
+# Previous
+p3 <- ggplot(bank, aes(x = previous, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Previous Contacts",
+       x = "Number of Previous Contacts", y = "Density", fill = "Subscribed") +
+  theme_minimal() +
+  xlim(0, 5)
+
+p1 / (p2 + p3)
+```
+
+```{r density-macro}
+# Employment variation rate
+p1 <- ggplot(bank, aes(x = emp.var.rate, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Employment Variation Rate",
+       x = "Emp. Var. Rate", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Consumer confidence index
+p2 <- ggplot(bank, aes(x = cons.conf.idx, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Consumer Confidence Index",
+       x = "Consumer Conf. Index", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Euribor 3m
+p3 <- ggplot(bank, aes(x = euribor3m, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Euribor 3 Month Rate",
+       x = "Euribor 3m", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Number employed
+p4 <- ggplot(bank, aes(x = nr.employed, fill = y)) +
+  geom_density(alpha = 0.5) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Number of Employees",
+       x = "Nr. Employed", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+(p1 + p2) / (p3 + p4)
+```
+
+**Interpretation:** The density plots reveal that macro-economic indicators have distinct distributions for the two outcome classes, with minimal overlap in some cases. This suggests strong discriminative power for prediction.
+
+## 3. Duration vs Subscription: A Highly Discriminative Feature
+
+Duration is highly predictive but cannot be used in a realistic model since it's only known after the call ends.
+
+```{r duration-scatter}
+# Add jitter to y for better visualization
+bank_jittered <- bank %>%
+  mutate(y_numeric = if_else(y == "yes", 1, 0),
+         y_jittered = y_numeric + runif(n(), -0.1, 0.1))
+
+# Jittered strip plot
+p1 <- ggplot(bank_jittered, aes(x = duration, y = y_jittered, color = y)) +
+  geom_point(alpha = 0.3, size = 0.8) +
+  scale_color_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                     labels = c("No", "Yes")) +
+  scale_y_continuous(breaks = c(0, 1), labels = c("No", "Yes")) +
+  labs(title = "Duration vs Subscription (Jittered Strip Plot)",
+       x = "Duration (seconds)", y = "Subscribed", color = "Subscribed") +
+  theme_minimal()
+
+# Violin plot
+p2 <- ggplot(bank, aes(x = y, y = duration, fill = y)) +
+  geom_violin(alpha = 0.7, trim = FALSE) +
+  geom_boxplot(width = 0.1, fill = "white", alpha = 0.8) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Duration Distribution by Subscription",
+       x = "Subscribed", y = "Duration (seconds)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1 / p2
+```
+
+**Important Note:** Duration is highly discriminative - longer calls are strongly associated with subscriptions. However, this feature cannot be used in a realistic predictive model because:
+
+- Duration is only known after the call ends
+- By the time we know the duration, we already know the outcome
+- Including it would create data leakage in our model
+- It's useful for understanding the process but not for prediction
+
+## 4. Previously Contacted Clients: Subscription Rate Analysis
+
+Let's examine the derived binary indicator and subscription rates.
+
+```{r previous-contact-analysis}
+# Create summary statistics
+contact_summary <- bank %>%
+  group_by(was_previously_contacted) %>%
+  summarise(
+    total = n(),
+    subscribed = sum(y == "yes"),
+    subscription_rate = mean(y == "yes"),
+    .groups = "drop"
+  ) %>%
+  mutate(contact_status = if_else(was_previously_contacted == 1, 
+                                   "Previously Contacted", 
+                                   "Never Contacted"))
+
+# Bar chart of subscription rates
+p1 <- ggplot(contact_summary, aes(x = contact_status, y = subscription_rate, fill = contact_status)) +
+  geom_col(alpha = 0.8) +
+  geom_text(aes(label = paste0(round(subscription_rate * 100, 1), "%")),
+            vjust = -0.5, size = 5) +
+  scale_fill_manual(values = c("Never Contacted" = "#3498DB", 
+                                "Previously Contacted" = "#9B59B6")) +
+  labs(title = "Subscription Rate by Previous Contact Status",
+       x = "Contact Status", y = "Subscription Rate") +
+  ylim(0, max(contact_summary$subscription_rate) * 1.15) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+# Count comparison
+p2 <- ggplot(contact_summary, aes(x = contact_status, y = total, fill = contact_status)) +
+  geom_col(alpha = 0.8) +
+  geom_text(aes(label = scales::comma(total)),
+            vjust = -0.5, size = 5) +
+  scale_fill_manual(values = c("Never Contacted" = "#3498DB", 
+                                "Previously Contacted" = "#9B59B6")) +
+  labs(title = "Number of Clients by Contact Status",
+       x = "Contact Status", y = "Count") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1 + p2
+```
+
+```{r contact-breakdown}
+# Detailed breakdown
+contact_breakdown <- bank %>%
+  count(was_previously_contacted, y) %>%
+  group_by(was_previously_contacted) %>%
+  mutate(percentage = n / sum(n) * 100) %>%
+  ungroup() %>%
+  mutate(contact_status = if_else(was_previously_contacted == 1, 
+                                   "Previously Contacted", 
+                                   "Never Contacted"))
+
+ggplot(contact_breakdown, aes(x = contact_status, y = n, fill = y)) +
+  geom_col(position = "fill", alpha = 0.8) +
+  geom_text(aes(label = paste0(round(percentage, 1), "%")),
+            position = position_fill(vjust = 0.5), size = 4) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(title = "Subscription Outcome by Previous Contact Status",
+       x = "Contact Status", y = "Percentage", fill = "Subscribed") +
+  theme_minimal()
+```
+
+**Interpretation:** 
+
+- Clients who were previously contacted (pdays != 999) show a different subscription rate compared to those never contacted
+- The majority of clients in the dataset have never been contacted before
+- This binary indicator (`was_previously_contacted`) provides a cleaner way to use the pdays information, avoiding the unusual 999 sentinel value
+
+## Summary: Most Discriminative Features
+
+Based on the visualizations, the features showing the most meaningful separation between subscribers and non-subscribers are:
+
+1. **Macro-economic indicators** (emp.var.rate, euribor3m, nr.employed, cons.conf.idx): Show clear separation with minimal overlap between classes
+2. **Duration**: Extremely discriminative but cannot be used for realistic prediction
+3. **Campaign**: Fewer contacts associated with higher subscription rates
+4. **Previous contact status**: Shows different subscription patterns
+
+Features with less discriminative power:
+- **Age**: Substantial overlap between classes
+- **Previous**: Most clients have 0 previous contacts, limited variation
+
+These insights will inform feature selection and engineering for predictive modeling.

@@ -1,0 +1,78 @@
+---
+title: "Bank Marketing: EDA and Predictive Modelling"
+author: 
+  - "Eduard Voicu"
+  - "Marius Paun"
+date: today
+format: html
+editor: visual
+---
+
+## Introduction
+
+This report presents a comprehensive exploratory data analysis (EDA) and predictive modelling study of the Bank Marketing dataset. The dataset contains information about direct marketing campaigns (phone calls) of a Portuguese banking institution, with the goal of predicting whether a client will subscribe to a term deposit.
+
+---
+
+{{< include 01_non_graphical_eda.qmd >}}
+
+---
+
+{{< include 02_eda_numeric_distributions.qmd >}}
+
+---
+
+{{< include 03_eda_categorical.qmd >}}
+
+---
+
+{{< include 04_eda_numeric_vs_target.qmd >}}
+
+---
+
+{{< include 05_eda_categorical_vs_target.qmd >}}
+
+---
+
+{{< include 06_eda_correlation.qmd >}}
+
+---
+
+{{< include 07_fine_tuning.qmd >}}
+
+---
+
+## Overall Conclusions
+
+This comprehensive analysis of the Bank Marketing dataset has revealed several key insights that inform predictive modeling and business strategy for optimizing future marketing campaigns.
+
+### Data Characteristics
+
+- The dataset contains 41,188 observations with 20 features plus the target variable
+- Class imbalance exists with approximately 11% subscription rate
+- Mix of numeric and categorical features with varying levels of predictive power
+
+### Most Informative Features
+
+1. **Macro-economic indicators**: Strong predictors but highly collinear
+2. **Duration**: Highly discriminative but cannot be used for realistic prediction
+3. **Previous campaign outcome**: Strong indicator of future success
+4. **Contact method and timing**: Cellular contact and certain months show higher success rates
+5. **Client demographics**: Education and job type show moderate associations
+
+### Key Recommendations
+
+1. **Feature engineering**: Create derived features like `was_previously_contacted`
+2. **Dimensionality reduction**: Consider PCA or feature selection for economic indicators
+3. **Handle class imbalance**: Use appropriate sampling or weighting techniques
+4. **Exclude duration**: For realistic predictive models
+5. **Model selection**: Tree-based models (Random Forest, XGBoost) perform well with this data structure
+
+### Business Insights
+
+- Economic conditions significantly impact campaign success
+- Previous contact history is a strong predictor
+- Timing and contact method matter for campaign effectiveness
+- Certain client segments are more receptive to term deposit offers
+
+This analysis provides a solid foundation for building predictive models to optimize future marketing campaigns.

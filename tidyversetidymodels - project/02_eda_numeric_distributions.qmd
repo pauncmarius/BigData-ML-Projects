@@ -1,0 +1,319 @@
+---
+title: "Graphical EDA: Distributions of Numeric Features"
+author: "Eduard Voicu"
+format: html
+editor: visual
+---
+
+## Setup
+
+```{r setup-02, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(patchwork)
+
+# Load the data
+bank <- read_csv2("data/bank_marketing.csv")
+```
+
+## Overview
+
+This document explores the distributions of numeric features in the bank marketing dataset. We'll visualize the distributions using histograms, density plots, and box plots to understand the characteristics of each variable.
+
+## 1. Client Demographics: Age
+
+```{r age-distribution}
+# Faceted histogram for age
+p1 <- ggplot(bank, aes(x = age)) +
+  geom_histogram(bins = 30, fill = "steelblue", color = "white") +
+  facet_wrap(~y, labeller = labeller(y = c("no" = "No Subscription", "yes" = "Subscription"))) +
+  labs(title = "Age Distribution by Subscription Status",
+       x = "Age", y = "Count") +
+  theme_minimal()
+
+# Density plot for age
+p2 <- ggplot(bank, aes(x = age, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Age Density by Subscription",
+       x = "Age", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Box plot for age
+p3 <- ggplot(bank, aes(x = y, y = age, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Age Distribution by Subscription",
+       x = "Subscribed", y = "Age") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1
+p2
+p3
+```
+
+**Interpretation:** The age distribution shows that most clients are between 30-50 years old. The subscription rate appears relatively consistent across age groups, though there may be slight variations in the tails of the distribution.
+
+## 2. Campaign Contact: Duration
+
+```{r duration-distribution}
+# Faceted histogram for duration
+p1 <- ggplot(bank, aes(x = duration)) +
+  geom_histogram(bins = 50, fill = "coral", color = "white") +
+  facet_wrap(~y, labeller = labeller(y = c("no" = "No Subscription", "yes" = "Subscription"))) +
+  labs(title = "Call Duration Distribution by Subscription Status",
+       x = "Duration (seconds)", y = "Count") +
+  theme_minimal()
+
+# Density plot for duration
+p2 <- ggplot(bank, aes(x = duration, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Call Duration Density by Subscription",
+       x = "Duration (seconds)", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Box plot for duration
+p3 <- ggplot(bank, aes(x = y, y = duration, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Call Duration by Subscription",
+       x = "Subscribed", y = "Duration (seconds)") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1
+p2
+p3
+```
+
+**Interpretation:** Duration shows a strong right-skewed distribution. Longer call durations are associated with higher subscription rates, which makes intuitive sense - successful calls tend to be longer. Note: This variable should be used cautiously for prediction as duration is only known after the call ends.
+
+## 3. Campaign Contacts: Campaign
+
+```{r campaign-distribution}
+# Faceted histogram for campaign
+p1 <- ggplot(bank, aes(x = campaign)) +
+  geom_histogram(bins = 30, fill = "mediumpurple", color = "white") +
+  facet_wrap(~y, labeller = labeller(y = c("no" = "No Subscription", "yes" = "Subscription"))) +
+  labs(title = "Number of Contacts Distribution by Subscription Status",
+       x = "Number of Contacts", y = "Count") +
+  theme_minimal()
+
+# Density plot for campaign
+p2 <- ggplot(bank, aes(x = campaign, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Campaign Contacts Density by Subscription",
+       x = "Number of Contacts", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Box plot for campaign
+p3 <- ggplot(bank, aes(x = y, y = campaign, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Campaign Contacts by Subscription",
+       x = "Subscribed", y = "Number of Contacts") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1
+p2
+p3
+```
+
+**Interpretation:** Most clients are contacted 1-3 times during the campaign. The distribution is heavily right-skewed with some outliers receiving many contacts. Clients who subscribed tend to have fewer contacts, suggesting that successful conversions happen earlier in the campaign.
+
+## 4. Previous Campaign: Pdays
+
+```{r pdays-distribution}
+# Filter out 999 values for better visualization
+bank_pdays_filtered <- bank %>% filter(pdays != 999)
+
+# Faceted histogram for pdays (excluding 999)
+p1 <- ggplot(bank_pdays_filtered, aes(x = pdays)) +
+  geom_histogram(bins = 30, fill = "darkgreen", color = "white") +
+  facet_wrap(~y, labeller = labeller(y = c("no" = "No Subscription", "yes" = "Subscription"))) +
+  labs(title = "Days Since Last Contact (Excluding 999)",
+       subtitle = "Only clients previously contacted",
+       x = "Days Since Last Contact", y = "Count") +
+  theme_minimal()
+
+# Density plot for pdays (excluding 999)
+p2 <- ggplot(bank_pdays_filtered, aes(x = pdays, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Pdays Density by Subscription (Excluding 999)",
+       x = "Days Since Last Contact", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Box plot for pdays (excluding 999)
+p3 <- ggplot(bank_pdays_filtered, aes(x = y, y = pdays, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Pdays by Subscription (Excluding 999)",
+       x = "Subscribed", y = "Days Since Last Contact") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1
+p2
+p3
+```
+
+**Interpretation:** The pdays variable has a highly unusual distribution due to its 999 sentinel value (indicating no previous contact). When filtering out 999s, we see that previously contacted clients were typically reached within the last 10 days. The distribution is right-skewed with most contacts happening recently.
+
+## 5. Previous Campaign: Previous
+
+```{r previous-distribution}
+# Faceted histogram for previous
+p1 <- ggplot(bank, aes(x = previous)) +
+  geom_histogram(bins = 20, fill = "darkorange", color = "white") +
+  facet_wrap(~y, labeller = labeller(y = c("no" = "No Subscription", "yes" = "Subscription"))) +
+  labs(title = "Previous Contacts Distribution by Subscription Status",
+       x = "Number of Previous Contacts", y = "Count") +
+  theme_minimal()
+
+# Density plot for previous
+p2 <- ggplot(bank, aes(x = previous, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Previous Contacts Density by Subscription",
+       x = "Number of Previous Contacts", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Box plot for previous
+p3 <- ggplot(bank, aes(x = y, y = previous, fill = y)) +
+  geom_boxplot(alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71")) +
+  labs(title = "Previous Contacts by Subscription",
+       x = "Subscribed", y = "Number of Previous Contacts") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+p1
+p2
+p3
+```
+
+**Interpretation:** Most clients have 0 previous contacts, indicating they are new to the campaign. The distribution is extremely right-skewed with very few clients having multiple previous contacts. There doesn't appear to be a strong relationship between the number of previous contacts and subscription rate.
+
+## 6. Macro-Economic Indicators
+
+These five indicators are national-level economic metrics that can significantly impact campaign success.
+
+```{r macro-indicators}
+# Employment variation rate
+p1 <- ggplot(bank, aes(x = emp.var.rate, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Employment Variation Rate",
+       x = "Employment Variation Rate", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Consumer price index
+p2 <- ggplot(bank, aes(x = cons.price.idx, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Consumer Price Index",
+       x = "Consumer Price Index", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Consumer confidence index
+p3 <- ggplot(bank, aes(x = cons.conf.idx, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Consumer Confidence Index",
+       x = "Consumer Confidence Index", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Euribor 3 month rate
+p4 <- ggplot(bank, aes(x = euribor3m, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Euribor 3 Month Rate",
+       x = "Euribor 3m Rate", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+# Number of employees
+p5 <- ggplot(bank, aes(x = nr.employed, fill = y)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Number of Employees",
+       x = "Number of Employees", y = "Density", fill = "Subscribed") +
+  theme_minimal()
+
+p1
+p2
+p3
+p4
+p5
+```
+
+**Interpretation:** The macro-economic indicators show distinct patterns:
+
+- **Employment Variation Rate**: Shows multimodal distribution with clear separation between subscription outcomes
+- **Consumer Price Index**: Relatively narrow range with slight variations between groups
+- **Consumer Confidence Index**: Wide range indicating different economic periods; lower confidence appears associated with higher subscription rates
+- **Euribor 3m Rate**: Shows strong bimodal pattern with clear differences between subscription groups
+- **Number of Employees**: Similar pattern to employment variation rate, reflecting quarterly employment data
+
+These national-level indicators take only a limited number of distinct values across rows (as they're time-based aggregates) but show strong predictive potential.
+
+## 7. Handling Long Right Tails
+
+For features with extreme outliers, let's examine the upper percentiles:
+
+```{r upper-percentiles}
+# Focus on campaign with capped upper percentile
+campaign_95 <- quantile(bank$campaign, 0.95)
+
+p1 <- ggplot(bank %>% filter(campaign <= campaign_95), aes(x = campaign, fill = y)) +
+  geom_histogram(bins = 20, position = "dodge", alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Campaign Contacts (Capped at 95th Percentile)",
+       subtitle = paste0("Showing values ≤ ", campaign_95),
+       x = "Number of Contacts", y = "Count", fill = "Subscribed") +
+  theme_minimal()
+
+# Focus on duration with capped upper percentile
+duration_95 <- quantile(bank$duration, 0.95)
+
+p2 <- ggplot(bank %>% filter(duration <= duration_95), aes(x = duration, fill = y)) +
+  geom_histogram(bins = 30, position = "dodge", alpha = 0.7) +
+  scale_fill_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                    labels = c("No", "Yes")) +
+  labs(title = "Call Duration (Capped at 95th Percentile)",
+       subtitle = paste0("Showing values ≤ ", round(duration_95), " seconds"),
+       x = "Duration (seconds)", y = "Count", fill = "Subscribed") +
+  theme_minimal()
+
+p1
+p2
+```
+
+**Interpretation:** By capping at the 95th percentile, we can better see the distribution patterns for the majority of observations. This reveals that most successful campaigns happen with fewer contacts and that the relationship between duration and subscription is clearer when focusing on the main body of the distribution.
+
+## Summary
+
+Key findings from the numeric feature distributions:
+
+1. **Age**: Relatively normal distribution centered around 30-50 years
+2. **Duration**: Strong predictor but should be used cautiously; longer calls correlate with subscriptions
+3. **Campaign**: Most clients contacted 1-3 times; fewer contacts associated with success
+4. **Pdays**: Unusual distribution due to 999 sentinel value; recent contacts when applicable
+5. **Previous**: Most clients are new (0 previous contacts); highly right-skewed
+6. **Macro-economic indicators**: Show distinct patterns and strong predictive potential despite limited unique values
+
+These visualizations provide insights into the data structure and relationships with the target variable, informing feature engineering and modeling decisions.

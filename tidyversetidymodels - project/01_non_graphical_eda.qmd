@@ -1,0 +1,62 @@
+---
+title: "Non-Graphical Exploratory Data Analysis"
+author: "Paun Marius"
+format: html
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup-01
+library(tidyverse)
+bank_data <- read_delim("data/bank_marketing.csv", delim = ";")
+```
+
+## 2. Data Structure
+
+```{r}
+#| label: data-structure
+glimpse(bank_data)
+summary(bank_data)
+```
+
+## 3. Class Balance
+
+```{r}
+#| label: class-balance
+bank_data %>%
+  count(y) %>%
+  mutate(percentage = round(n / sum(n) * 100, 2))
+```
+
+## 4. Numeric Summary
+
+```{r}
+#| label: numeric-summary
+bank_data %>%
+  select(where(is.numeric)) %>%
+  pivot_longer(cols = everything(), names_to = "feature", values_to = "value") %>%
+  group_by(feature) %>%
+  summarise(
+    mean = mean(value, na.rm = TRUE),
+    median = median(value, na.rm = TRUE),
+    sd = sd(value, na.rm = TRUE),
+    iqr = IQR(value, na.rm = TRUE),
+    cv = sd / mean
+  ) %>%
+  mutate(across(where(is.numeric), ~round(.x, 3)))
+```
+
+## 5. Unknown Values Analysis
+
+```{r}
+#| label: unknown-analysis
+bank_data %>%
+  select(where(is.character)) %>%
+  summarise(across(everything(), ~sum(.x == "unknown", na.rm = TRUE))) %>%
+  pivot_longer(cols = everything(), names_to = "feature", values_to = "unknown_count") %>%
+  filter(unknown_count > 0) %>%
+  mutate(percentage = round(unknown_count / nrow(bank_data) * 100, 2)) %>%
+  arrange(desc(unknown_count))
+```

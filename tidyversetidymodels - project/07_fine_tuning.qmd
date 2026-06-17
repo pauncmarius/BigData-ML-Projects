@@ -1,0 +1,239 @@
+---
+title: "Fine-Tuning Tree-Based Models"
+author: "Paun Marius"
+format: html
+editor: visual
+execute:
+  warning: false
+  message: false
+---
+
+## 1. Setup
+
+```{r}
+#| label: setup-07
+library(tidymodels)
+library(tidyverse)
+library(ranger)
+library(xgboost)
+library(vip)
+
+set.seed(123)
+
+theme_set(theme_minimal())
+
+bank_data <- read_delim("data/bank_marketing.csv", delim = ";", show_col_types = FALSE) %>%
+  mutate(y = factor(y, levels = c("yes", "no")))
+```
+
+## 2. Data preparation
+
+```{r}
+#| label: split-and-recipe
+set.seed(123)
+data_split <- initial_split(bank_data, prop = 0.75, strata = y)
+train_data <- training(data_split)
+test_data  <- testing(data_split)
+
+bank_recipe <- recipe(y ~ ., data = train_data) %>%
+  step_mutate(pdays = ifelse(pdays == 999, NA, pdays)) %>%
+  step_rm(duration) %>%
+  step_impute_median(pdays) %>%
+  step_dummy(all_nominal_predictors()) %>%
+  step_zv(all_predictors()) %>%
+  step_normalize(all_numeric_predictors())
+
+prep_recipe <- prep(bank_recipe)
+train_processed <- juice(prep_recipe)
+```
+
+The split is stratified to preserve the class balance in both train and test. In the recipe, `duration` is removed because it is a leakage variable, while `pdays = 999` is treated as missing and then imputed. All categorical predictors are dummy-encoded, zero-variance columns are removed, and numeric predictors are normalised.
+
+## 3. Cross-validation
+
+```{r}
+#| label: cv-folds
+set.seed(123)
+cv_folds <- vfold_cv(train_data, v = 5, strata = y)
+
+tune_metrics <- metric_set(roc_auc)
+final_metrics <- metric_set(roc_auc, f_meas, sens, yardstick::spec)
+```
+
+A stratified 5-fold cross-validation setup is used. ROC-AUC is the main tuning metric because the target is imbalanced, so accuracy would be misleading.
+
+## 4. Random Forest tuning
+
+```{r}
+#| label: rf-tuning
+rf_spec <- rand_forest(
+  trees = 1000,
+  mtry = tune(),
+  min_n = tune()
+) %>%
+  set_engine("ranger", importance = "impurity") %>%
+  set_mode("classification")
+
+rf_workflow <- workflow() %>%
+  add_recipe(bank_recipe) %>%
+  add_model(rf_spec)
+
+rf_params <- parameters(
+  mtry(range = c(1L, ncol(train_processed) - 1L)),
+  min_n(range = c(2L, 20L))
+)
+
+rf_grid <- grid_regular(rf_params, levels = c(mtry = 3, min_n = 3))
+
+set.seed(123)
+rf_tuned <- tune_grid(
+  rf_workflow,
+  resamples = cv_folds,
+  grid = rf_grid,
+  metrics = tune_metrics,
+  control = control_grid(save_pred = TRUE)
+)
+
+rf_results <- collect_metrics(rf_tuned) %>%
+  filter(.metric == "roc_auc")
+
+rf_results
+```
+
+```{r}
+#| label: rf-plot
+#| fig-width: 7.5
+#| fig-height: 5.2
+ggplot(rf_results, aes(x = factor(mtry), y = factor(min_n), fill = mean)) +
+  geom_tile() +
+  geom_text(aes(label = round(mean, 3)), color = "white", size = 3.5) +
+  labs(
+    x = "mtry",
+    y = "min_n",
+    title = "Random Forest tuning results",
+    fill = "ROC-AUC"
+  )
+```
+
+The Random Forest tuning plot shows how ROC-AUC changes across combinations of `mtry` and `min_n`. The best configuration is selected based on ROC-AUC rather than accuracy.
+
+## 5. XGBoost tuning
+
+```{r}
+#| label: xgb-tuning
+xgb_spec <- boost_tree(
+  trees = 1000,
+  tree_depth = tune(),
+  learn_rate = tune(),
+  mtry = tune()
+) %>%
+  set_engine("xgboost") %>%
+  set_mode("classification")
+
+xgb_workflow <- workflow() %>%
+  add_recipe(bank_recipe) %>%
+  add_model(xgb_spec)
+
+xgb_params <- parameters(
+  learn_rate(range = c(-4, -1)),
+  tree_depth(range = c(2L, 10L)),
+  mtry(range = c(1L, ncol(train_processed) - 1L))
+)
+
+set.seed(123)
+xgb_grid <- grid_random(xgb_params, size = 20)
+
+set.seed(123)
+xgb_tuned <- tune_grid(
+  xgb_workflow,
+  resamples = cv_folds,
+  grid = xgb_grid,
+  metrics = tune_metrics,
+  control = control_grid(save_pred = TRUE)
+)
+
+xgb_results <- collect_metrics(xgb_tuned) %>%
+  filter(.metric == "roc_auc")
+
+xgb_results
+```
+
+```{r}
+#| label: xgb-plot
+#| fig-width: 8
+#| fig-height: 5.5
+ggplot(xgb_results, aes(x = learn_rate, y = mtry, color = mean, size = tree_depth)) +
+  geom_point(alpha = 0.9) +
+  scale_x_log10() +
+  labs(
+    x = "learn_rate",
+    y = "mtry",
+    color = "ROC-AUC",
+    size = "tree_depth",
+    title = "XGBoost tuning results"
+  )
+```
+
+The XGBoost search explores a wider hyperparameter space. The visualisation makes it easier to see which combinations of learning rate, tree depth and `mtry` produce stronger ROC-AUC values.
+
+## 6. Final evaluation on the test set
+
+```{r}
+#| label: final-evaluation
+rf_best <- select_best(rf_tuned, metric = "roc_auc")
+xgb_best <- select_best(xgb_tuned, metric = "roc_auc")
+
+rf_final_workflow <- finalize_workflow(rf_workflow, rf_best)
+xgb_final_workflow <- finalize_workflow(xgb_workflow, xgb_best)
+
+rf_last_fit <- last_fit(rf_final_workflow, data_split, metrics = final_metrics)
+xgb_last_fit <- last_fit(xgb_final_workflow, data_split, metrics = final_metrics)
+
+rf_final_metrics <- collect_metrics(rf_last_fit) %>%
+  select(.metric, .estimate) %>%
+  mutate(model = "Random Forest")
+
+xgb_final_metrics <- collect_metrics(xgb_last_fit) %>%
+  select(.metric, .estimate) %>%
+  mutate(model = "XGBoost")
+
+comparison_tbl <- bind_rows(rf_final_metrics, xgb_final_metrics) %>%
+  select(model, .metric, .estimate) %>%
+  pivot_wider(names_from = .metric, values_from = .estimate)
+
+comparison_tbl
+```
+
+The table above compares both tuned models on the held-out test set using ROC-AUC, F-measure, sensitivity and specificity. This gives a more balanced view of performance than accuracy alone.
+
+## 7. Variable importance
+
+```{r}
+#| label: rf-vip
+#| fig-width: 8
+#| fig-height: 6
+rf_engine <- rf_last_fit %>%
+  extract_workflow() %>%
+  extract_fit_engine()
+
+vip(rf_engine, num_features = 15) +
+  labs(title = "Random Forest variable importance")
+```
+
+```{r}
+#| label: xgb-vip
+#| fig-width: 8
+#| fig-height: 6
+xgb_engine <- xgb_last_fit %>%
+  extract_workflow() %>%
+  extract_fit_engine()
+
+vip(xgb_engine, num_features = 15) +
+  labs(title = "XGBoost variable importance")
+```
+
+The importance plots show which predictors still matter most after removing `duration`. If the ROC-AUC values remain reasonable, this suggests that the remaining client, campaign-history and macro-economic variables still carry useful predictive signal even without the leakage feature.
+
+## 8. Final comment
+
+`pdays`, `poutcome`, `contact`, and several macro-economic variables are likely to remain important even after excluding `duration`. This is a good sign because it means the models can still learn meaningful patterns from realistic pre-call information. The final comparison shows whether Random Forest or XGBoost gives the stronger duration-free solution on the test set.

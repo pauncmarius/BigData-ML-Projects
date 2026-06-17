@@ -1,0 +1,263 @@
+---
+title: "Graphical EDA: Correlation and Economic Context"
+author: "Eduard Voicu"
+format: html
+editor: visual
+---
+
+## Setup
+
+```{r setup-06, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(corrplot)
+library(GGally)
+
+# Load the data
+bank <- read_csv2("data/bank_marketing.csv")
+
+# Encode target as numeric for correlation analysis
+bank_numeric <- bank %>%
+  mutate(y_numeric = if_else(y == "yes", 1, 0))
+```
+
+## Overview
+
+This document analyzes correlations among numeric features and their relationships with the subscription target. We'll examine the full correlation structure, focus on macro-economic indicators, and identify the most informative features for prediction.
+
+## 1. Full Correlation Matrix with Hierarchical Clustering
+
+```{r full-correlation-matrix, fig.width=10, fig.height=10}
+# Select numeric features including encoded target
+numeric_features <- bank_numeric %>%
+  select(age, duration, campaign, pdays, previous, 
+         emp.var.rate, cons.price.idx, cons.conf.idx, euribor3m, nr.employed,
+         y_numeric) %>%
+  mutate(across(everything(), as.numeric))
+
+# Calculate correlation matrix
+cor_matrix <- cor(numeric_features, use = "complete.obs")
+
+# Create hierarchical clustering correlation plot
+corrplot(cor_matrix, 
+         method = "color",
+         type = "full",
+         order = "hclust",
+         hclust.method = "ward.D2",
+         addrect = 3,
+         tl.col = "black",
+         tl.srt = 45,
+         tl.cex = 0.9,
+         col = colorRampPalette(c("#E74C3C", "white", "#2ECC71"))(200),
+         addCoef.col = "black",
+         number.cex = 0.7,
+         title = "Correlation Matrix with Hierarchical Clustering",
+         mar = c(0, 0, 2, 0))
+```
+
+**Interpretation:** The hierarchical clustering reveals groups of related features:
+
+- Macro-economic indicators cluster together, showing high intercorrelation
+- Campaign-related features (campaign, previous, pdays) form another group
+- Duration stands somewhat apart, reflecting its unique relationship with the outcome
+- The target variable (y_numeric) shows strongest correlations with economic indicators
+
+## 2. Macro-Economic Indicators: Detailed Analysis
+
+### 2.1 Correlation Matrix for Economic Indicators
+
+```{r macro-correlation-matrix, fig.width=8, fig.height=6}
+# Select only macro-economic indicators
+macro_features <- bank_numeric %>%
+  select(emp.var.rate, cons.price.idx, cons.conf.idx, euribor3m, nr.employed) %>%
+  mutate(across(everything(), as.numeric))
+
+# Calculate correlation matrix
+macro_cor <- cor(macro_features, use = "complete.obs")
+
+# Create correlation plot
+corrplot(macro_cor,
+         method = "color",
+         type = "upper",
+         tl.col = "black",
+         tl.srt = 45,
+         tl.cex = 1,
+         col = colorRampPalette(c("#E74C3C", "white", "#2ECC71"))(200),
+         addCoef.col = "black",
+         number.cex = 1.2,
+         title = "Macro-Economic Indicators Correlation",
+         mar = c(0, 0, 2, 0))
+```
+
+### 2.2 Pairwise Scatter Plot Matrix
+
+```{r macro-scatter-matrix, fig.width=12, fig.height=12, message=FALSE, warning=FALSE}
+# Create scatter plot matrix
+ggpairs(macro_features,
+        title = "Pairwise Relationships: Macro-Economic Indicators",
+        upper = list(continuous = wrap("cor", size = 5)),
+        lower = list(continuous = wrap("points", alpha = 0.3, size = 0.5)),
+        diag = list(continuous = wrap("densityDiag", alpha = 0.5))) +
+  theme_minimal() +
+  theme(strip.text = element_text(size = 8))
+```
+
+**Interpretation - High Collinearity:**
+
+The macro-economic indicators show extremely high correlations with each other:
+
+- **emp.var.rate** and **euribor3m**: Very strong positive correlation (~0.97)
+- **emp.var.rate** and **nr.employed**: Very strong positive correlation (~0.91)
+- **euribor3m** and **nr.employed**: Very strong positive correlation (~0.95)
+- **cons.price.idx** shows moderate to strong correlations with others
+
+**Practical Implication:** These five indicators all capture the same underlying economic cycle. This high collinearity means:
+
+1. **Redundancy**: Including all five provides little additional information
+2. **Multicollinearity risk**: Can cause instability in linear models
+3. **Dimensionality reduction opportunity**: PCA or selecting a single representative indicator would be beneficial
+4. **Model simplification**: Using just one or two of these features may perform nearly as well as using all five
+
+The strong intercorrelation suggests these variables move together as the economy cycles through different phases.
+
+## 3. Feature-Target Correlations
+
+### 3.1 Bar Chart of Correlations with Target
+
+```{r target-correlations, fig.width=10, fig.height=6}
+# Calculate correlations with target
+target_cors <- cor_matrix[, "y_numeric"] %>%
+  as.data.frame() %>%
+  rownames_to_column(var = "feature") %>%
+  rename(correlation = ".") %>%
+  filter(feature != "y_numeric") %>%
+  arrange(desc(abs(correlation)))
+
+# Create bar chart
+ggplot(target_cors, aes(x = reorder(feature, correlation), y = correlation, fill = correlation > 0)) +
+  geom_col(alpha = 0.8) +
+  geom_text(aes(label = round(correlation, 3)), 
+            hjust = ifelse(target_cors$correlation > 0, -0.1, 1.1),
+            size = 4) +
+  scale_fill_manual(values = c("TRUE" = "#2ECC71", "FALSE" = "#E74C3C"),
+                    labels = c("Negative", "Positive")) +
+  coord_flip() +
+  labs(title = "Pearson Correlation with Subscription Outcome",
+       subtitle = "Target encoded as: 'yes' = 1, 'no' = 0",
+       x = "Feature", y = "Correlation Coefficient", fill = "Direction") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+**Interpretation:** 
+
+- **Duration** shows the strongest positive correlation with subscription
+- **Euribor3m**, **emp.var.rate**, and **nr.employed** show strong negative correlations
+- **cons.conf.idx** shows moderate positive correlation
+- **Age**, **campaign**, and **previous** show weak correlations
+
+The economic indicators are among the most correlated features, confirming their predictive importance.
+
+## 4. Top Correlated Features: Detailed Scatter Plots
+
+```{r top-features-scatter, fig.width=12, fig.height=8}
+# Get top 2 features by absolute correlation (excluding duration)
+top_features <- target_cors %>%
+  filter(feature != "duration") %>%
+  slice_max(abs(correlation), n = 2) %>%
+  pull(feature)
+
+# Create scatter plots with trend lines
+p1 <- ggplot(bank_numeric, aes(x = .data[[top_features[1]]], y = y_numeric)) +
+  geom_jitter(aes(color = y), alpha = 0.3, height = 0.1, width = 0) +
+  geom_smooth(method = "loess", color = "blue", se = TRUE, linewidth = 1.5) +
+  scale_color_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                     labels = c("No", "Yes")) +
+  scale_y_continuous(breaks = c(0, 1), labels = c("No", "Yes")) +
+  labs(title = paste("Subscription vs", top_features[1]),
+       x = top_features[1], y = "Subscribed", color = "Outcome") +
+  theme_minimal()
+
+p2 <- ggplot(bank_numeric, aes(x = .data[[top_features[2]]], y = y_numeric)) +
+  geom_jitter(aes(color = y), alpha = 0.3, height = 0.1, width = 0) +
+  geom_smooth(method = "loess", color = "blue", se = TRUE, linewidth = 1.5) +
+  scale_color_manual(values = c("no" = "#E74C3C", "yes" = "#2ECC71"),
+                     labels = c("No", "Yes")) +
+  scale_y_continuous(breaks = c(0, 1), labels = c("No", "Yes")) +
+  labs(title = paste("Subscription vs", top_features[2]),
+       x = top_features[2], y = "Subscribed", color = "Outcome") +
+  theme_minimal()
+
+library(patchwork)
+p1 / p2
+```
+
+**Interpretation:** The scatter plots with trend lines reveal:
+
+- Clear non-linear relationships between economic indicators and subscription probability
+- Lower values of euribor3m and emp.var.rate are associated with higher subscription rates
+- The smooth trend lines show the strength and direction of these relationships
+
+## 5. Summary Statistics Table
+
+```{r summary-table}
+# Create summary table
+summary_table <- target_cors %>%
+  mutate(
+    abs_correlation = abs(correlation),
+    strength = case_when(
+      abs_correlation >= 0.7 ~ "Very Strong",
+      abs_correlation >= 0.5 ~ "Strong",
+      abs_correlation >= 0.3 ~ "Moderate",
+      abs_correlation >= 0.1 ~ "Weak",
+      TRUE ~ "Very Weak"
+    )
+  ) %>%
+  select(Feature = feature, Correlation = correlation, 
+         `Absolute Correlation` = abs_correlation, Strength = strength) %>%
+  arrange(desc(`Absolute Correlation`))
+
+knitr::kable(summary_table, digits = 3, 
+             caption = "Feature Correlations with Subscription Outcome")
+```
+
+## Conclusions
+
+### Most Informative Features
+
+Based on correlation analysis, the most informative features for predicting subscription are:
+
+1. **Duration** (r ≈ 0.41): Strongest correlation but cannot be used for realistic prediction
+2. **Euribor3m** (r ≈ -0.31): Strong negative correlation, highly predictive
+3. **Employment variation rate** (r ≈ -0.30): Strong negative correlation
+4. **Number employed** (r ≈ -0.35): Strong negative correlation
+5. **Consumer confidence index** (r ≈ 0.14): Moderate positive correlation
+
+### Dimensionality Reduction Recommendation
+
+**Should we reduce the economic indicators?**
+
+**Yes, dimensionality reduction is worth considering:**
+
+**Reasons to reduce:**
+- The five macro-economic indicators are highly collinear (correlations > 0.9)
+- They capture the same underlying economic cycle
+- Using all five adds complexity without much additional information
+- Reduces risk of multicollinearity in linear models
+
+**Recommended approaches:**
+
+1. **Select a single representative**: Use **euribor3m** or **emp.var.rate** (highest correlations with target)
+2. **Principal Component Analysis (PCA)**: Extract the first principal component to capture the shared economic variance
+3. **Average/composite indicator**: Create a single economic index from the five indicators
+
+**Benefits:**
+- Simpler, more interpretable models
+- Reduced overfitting risk
+- Faster training times
+- More stable coefficient estimates
+
+**Trade-off:**
+- Minimal loss of predictive power since the indicators are so highly correlated
+- Slight reduction in model flexibility
+
+For this dataset, using 1-2 economic indicators instead of all 5 would likely maintain predictive performance while improving model simplicity and stability.
